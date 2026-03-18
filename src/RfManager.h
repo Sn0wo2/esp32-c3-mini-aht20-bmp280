@@ -1,0 +1,13 @@
+//
+// Created by Me0wo on 2026 3月 18.
+//
+
+#ifndef ESP32_C3_MINI_AHT20_BMP280_RFMANAGER_H
+#define ESP32_C3_MINI_AHT20_BMP280_RFMANAGER_H
+
+
+class RfManager {
+};
+
+
+#endif //ESP32_C3_MINI_AHT20_BMP280_RFMANAGER_H
