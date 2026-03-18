@@ -2,50 +2,70 @@
 #include <WiFi.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
-#include <ArduinoJson.h>
 #include <Preferences.h>
-#include "Config.h"
+#include <RCSwitch.h>
 #include "SensorManager.h"
 #include "LedManager.h"
 
 class WebManager {
 public:
-    WebManager(SensorManager& sensorMgr, LedManager& ledMgr);
+    WebManager(SensorManager &sensorMgr, LedManager &ledMgr);
+
     void begin();
+
     void update();
-    
+
+    void sendRF(unsigned long code);
+
+    void setRfEnabled(bool enabled);
+
+    bool getLightState() const { return lightState; }
+
+    void toggleLightState();
+
+    SensorData getSensorData() const;
+
+    String getNetworkMode() const;
+
+    String getNetworkIp() const;
+
 private:
     AsyncWebServer server;
     Preferences prefs;
-    
+    RCSwitch rfSwitch;
+    bool apMode = false;
+    bool wifiConfigured = false;
+    bool lightState = false;
+    bool rfEnabled = false;
+
     // Dependencies
-    SensorManager& sensorManager;
-    LedManager& ledManager;
-    
+    SensorManager &sensorManager;
+    LedManager &ledManager;
+
     // WiFi Credentials
     String wifi_ssid;
     String wifi_pass;
-    
+
     // Static IP Config
     bool use_dhcp = false;
     String static_ip;
     String static_gateway;
     String static_dns;
-    
+
     unsigned long lastWifiCheck = 0;
     bool isConnecting = false;
-    
-    // We keep track of the LED mode locally or query LedManager?
-    // User task says: "根据WIFI数据包闪烁...其他时候LED常闭"
-    // This implies the old "Mode" selection (On/Off/TempSync) is obsolete.
-    // The LED is NOW purely a Status/Activity indicator.
-    // So we remove the mode selection logic from Web UI.
+    bool staticFallbackLogged = false;
+    unsigned long lastRetryAttempt = 0;
 
     void loadConfig();
-    void setupWifi();
+
+    void startAccessPoint(const String &reason);
+
+    void setupWifi(bool keepAp = false);
+
     void setupRoutes();
-    
-    bool parseCidr(String cidr, IPAddress& ip, IPAddress& mask);
+
+    static bool parseCidr(const String &cidr, IPAddress &ip, IPAddress &mask);
 
     static const char index_html[] PROGMEM;
 };

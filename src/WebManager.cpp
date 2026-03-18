@@ -1,310 +1,359 @@
 #include "WebManager.h"
+#include "Config.h"
+#include "LogBus.h"
+#include "LogConfig.h"
+#include <esp_wifi.h>
 
-// HTML Content
 const char WebManager::index_html[] PROGMEM = R"rawliteral(
-<!DOCTYPE html>
-<html lang='en'>
-<head>
-<meta charset='UTF-8'>
-<meta name='viewport' content='width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no'>
-<title>ESP32 Controller</title>
+<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>C3 Remote</title>
 <style>
-  :root { --bg: #F2F2F7; --card: #FFFFFF; --text: #000; --sub: #8E8E93; --blue: #007AFF; --track: #7676801f; }
-  body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; -webkit-tap-highlight-color: transparent; }
-  .container { max-width: 480px; margin: 0 auto; }
-  h1 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; }
-  .card { background: var(--card); border-radius: 20px; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); }
-  .title { font-size: 13px; font-weight: 600; text-transform: uppercase; color: var(--sub); margin-bottom: 8px; }
-  .val-box { display: flex; align-items: baseline; }
-  .val { font-size: 32px; font-weight: 600; letter-spacing: -0.5px; }
-  .unit { font-size: 15px; font-weight: 500; color: var(--sub); margin-left: 4px; }
-  input { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
-  .checkbox-container { display: flex; align-items: center; margin-bottom: 10px; }
-  .checkbox-container input { width: auto; margin-right: 10px; margin-bottom: 0; }
-  button.save { background: var(--blue); color: white; border: none; padding: 10px 20px; border-radius: 8px; width: 100%; font-weight: 600; cursor: pointer; }
-  #static-fields { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--track); }
-  .input-label { font-size: 12px; color: var(--sub); margin-bottom: 4px; display: block;}
+:root{--bg:#f0f2f5;--card:#ffffff;--text:#1d1d1f;--primary:#0071e3;--danger:#ff3b30;--success:#34c759}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);margin:0;padding:20px;color:var(--text)}
+.card{background:var(--card);border-radius:18px;padding:20px;margin-bottom:16px;box-shadow:0 8px 30px rgba(0,0,0,0.04);transition:transform 0.2s}
+.row{display:flex;gap:12px}.val{font-size:32px;font-weight:600;letter-spacing:-1px}.unit{font-size:14px;color:#86868b;margin-left:4px}
+.label{font-size:12px;font-weight:600;color:#86868b;text-transform:uppercase;margin-bottom:8px}
+button{width:100%;border:0;border-radius:12px;padding:14px;font-size:15px;font-weight:600;cursor:pointer;transition:opacity 0.2s}
+button:active{opacity:0.7}.rf{background:var(--danger);color:#fff}.sync{background:var(--success);color:#fff}
+input{width:100%;padding:12px;border:1px solid #d2d2d7;border-radius:10px;margin-bottom:10px;box-sizing:border-box;font-size:14px}
+#st{display:none}.status{display:flex;justify-content:space-between;align-items:center;font-size:14px}
 </style>
 <script>
-  function update() {
-    fetch('/v1/payload')
-      .then(r => r.json())
-      .then(d => {
-        document.getElementById('t').innerText = d.t;
-        document.getElementById('h').innerText = d.h;
-        document.getElementById('p').innerText = d.p;
-      });
-  }
-  
-  function loadWifiConfig() {
-      fetch('/v1/wifi-config')
-        .then(r => r.json())
-        .then(d => {
-            document.getElementById('ssid').value = d.ssid;
-            document.getElementById('pass').value = d.pass;
-            document.getElementById('dhcp').checked = d.dhcp;
-            document.getElementById('ip').value = d.ip;
-            document.getElementById('gateway').value = d.gateway;
-            document.getElementById('dns').value = d.dns;
-            toggleStaticFields();
-        });
-  }
-  
-  function toggleStaticFields() {
-      const dhcp = document.getElementById('dhcp').checked;
-      const fields = document.getElementById('static-fields');
-      fields.style.display = dhcp ? 'none' : 'block';
-  }
-
-  function saveWifi() {
-      const ssid = document.getElementById('ssid').value;
-      const pass = document.getElementById('pass').value;
-      const dhcp = document.getElementById('dhcp').checked ? '1' : '0';
-      const ip = document.getElementById('ip').value;
-      const gateway = document.getElementById('gateway').value;
-      const dns = document.getElementById('dns').value;
-      
-      let url = '/v1/wifi?ssid=' + encodeURIComponent(ssid) + '&dhcp=' + dhcp;
-      if (!pass.includes('*')) url += '&pass=' + encodeURIComponent(pass);
-      
-      if (dhcp === '0') {
-          url += '&ip=' + encodeURIComponent(ip);
-          url += '&gateway=' + encodeURIComponent(gateway);
-          url += '&dns=' + encodeURIComponent(dns);
-      }
-      
-      fetch(url)
-        .then(r => r.text())
-        .then(t => alert(t));
-  }
-
-  setInterval(update, 2000);
-  window.onload = function() {
-      update();
-      loadWifiConfig();
-  };
-</script>
-</head>
-<body>
-<div class='container'>
-  <h1>Environment</h1>
-  <div class='grid'>
-    <div class='card'>
-      <div class='title'>Temperature</div>
-      <div class='val-box'><span id='t' class='val'>--</span><span class='unit'>°C</span></div>
-    </div>
-    <div class='card'>
-      <div class='title'>Humidity</div>
-      <div class='val-box'><span id='h' class='val'>--</span><span class='unit'>%</span></div>
-    </div>
-  </div>
-  <div class='card' style='margin-bottom: 20px;'>
-    <div class='title'>Pressure</div>
-    <div class='val-box'><span id='p' class='val'>--</span><span class='unit'>hPa</span></div>
-  </div>
-  
-  <div class='card'>
-      <div class='title'>WiFi Config</div>
-      <input type="text" id="ssid" placeholder="SSID">
-      <input type="password" id="pass" placeholder="Password">
-      <div class="checkbox-container">
-        <input type="checkbox" id="dhcp" onchange="toggleStaticFields()">
-        <label for="dhcp">Enable DHCP</label>
-      </div>
-      
-      <div id="static-fields">
-          <label class="input-label">IP / CIDR (e.g. 192.168.1.100/24)</label>
-          <input type="text" id="ip" placeholder="192.168.1.100/24">
-          
-          <label class="input-label">Gateway</label>
-          <input type="text" id="gateway" placeholder="192.168.1.1">
-          
-          <label class="input-label">DNS</label>
-          <input type="text" id="dns" placeholder="8.8.8.8">
-      </div>
-      
-      <button class="save" onclick="saveWifi()">Save & Reboot</button>
-  </div>
+const api=(u)=>fetch(u).then(r=>r.json());
+function pull(){
+  api('/v1/payload').then(d=>{
+    document.getElementById('t').innerText=d.t;
+    document.getElementById('h').innerText=d.h;
+    document.getElementById('p').innerText=d.p;
+    document.getElementById('m').innerText=d.netMode;
+    document.getElementById('ip_addr').innerText='IP: '+d.ip;
+    document.getElementById('mac_addr').innerText='MAC: '+d.mac;
+    document.getElementById('l').innerText=d.light;
+  })
+}
+function rf_send(){api('/v1/rf-send').then(d=>pull())}
+function sync_light(){api('/v1/light-sync').then(d=>pull())}
+function save_wifi(){
+  const s=document.getElementById('ssid').value, p=document.getElementById('pass').value, d=document.getElementById('dhcp').checked;
+  let u=`/v1/wifi?ssid=${encodeURIComponent(s)}&dhcp=${d?1:0}`;
+  if(!p.includes('*')) u+=`&pass=${encodeURIComponent(p)}`;
+  if(!d) u+=`&ip=${encodeURIComponent(document.getElementById('ip').value)}&gateway=${encodeURIComponent(document.getElementById('gateway').value)}&dns=${encodeURIComponent(document.getElementById('dns').value)}`;
+  api(u).then(d=>alert(d.msg));
+}
+window.onload=()=>{
+  pull();setInterval(pull,2000);
+  fetch('/v1/wifi-config').then(r=>r.json()).then(d=>{
+    document.getElementById('ssid').value=d.ssid;
+    document.getElementById('pass').value=d.pass;
+    document.getElementById('dhcp').checked=d.dhcp;
+    document.getElementById('st').style.display=d.dhcp?'none':'block';
+  });
+  document.getElementById('dhcp').onchange=(e)=>document.getElementById('st').style.display=e.target.checked?'none':'block';
+}
+</script></head><body>
+<div class='card'><div class='label'>Network Status</div><div class='status'><span id='m'>--</span><span id='l' style='font-weight:600'>--</span></div><div class='status' style='margin-top:6px'><span id='ip_addr'>--</span><span id='mac_addr'>--</span></div></div>
+<div class='row'>
+<div class='card' style='flex:1'><div class='label'>Temperature</div><div><span id='t' class='val'>--</span><span class='unit'>°C</span></div></div>
+<div class='card' style='flex:1'><div class='label'>Humidity</div><div><span id='h' class='val'>--</span><span class='unit'>%</span></div></div>
 </div>
-</body>
-</html>
+<div class='card'><div class='label'>Pressure</div><div><span id='p' class='val'>--</span><span class='unit'>hPa</span></div></div>
+<div class='row' style='margin-bottom:16px'>
+<button class='rf' onclick='rf_send()'>Send RF Code</button>
+<button class='sync' onclick='sync_light()'>Sync Light</button>
+</div>
+<div class='card'><div class='label'>WiFi Settings</div><input id='ssid' placeholder='SSID'><input id='pass' type='password' placeholder='Password'><label style='font-size:14px;display:block;margin:10px 0'><input id='dhcp' type='checkbox'> Use DHCP</label><div id='st'><input id='ip' placeholder='IP Address'><input id='gateway' placeholder='Gateway'><input id='dns' placeholder='DNS Server'></div><button class='sync' style='background:var(--primary)' onclick='save_wifi()'>Save Configuration</button></div>
+</body></html>
 )rawliteral";
 
-WebManager::WebManager(SensorManager& sensorMgr, LedManager& ledMgr) 
-    : server(80), sensorManager(sensorMgr), ledManager(ledMgr) {}
+WebManager::WebManager(SensorManager &sensorMgr, LedManager &ledMgr)
+    : server(80), sensorManager(sensorMgr), ledManager(ledMgr) {
+}
 
 void WebManager::begin() {
     prefs.begin("app_config", false);
     loadConfig();
+    lightState = prefs.getBool("light", false);
+    setRfEnabled(true);
 
-    Serial.printf("\n[BOOT] Loaded WiFi SSID: %s\n", wifi_ssid.c_str());
+    WiFi.persistent(false);
+    WiFi.setAutoReconnect(true);
 
-    setupWifi();
     setupRoutes();
-    server.begin();
+    if (WIFI_FORCE_AP_ONLY) {
+        startAccessPoint("force");
+    }
+}
+
+void WebManager::setRfEnabled(const bool enabled) {
+    rfEnabled = enabled;
+    if (!rfEnabled) return;
+    rfSwitch.enableTransmit(Config::RF_TRANSMITTER_PIN);
+    rfSwitch.setProtocol(1);
+    rfSwitch.setPulseLength(405);
+    rfSwitch.setRepeatTransmit(15);
 }
 
 void WebManager::loadConfig() {
-    wifi_ssid = prefs.getString("ssid", "Ciallo"); 
-    wifi_pass = prefs.getString("pass", "0D000721!"); 
-    use_dhcp = prefs.getBool("dhcp", false);
+    wifi_ssid = prefs.getString("ssid", Config::WIFI_SSID);
+    wifi_pass = prefs.getString("pass", Config::WIFI_PASS);
+    use_dhcp = prefs.getBool("dhcp", true);
     static_ip = prefs.getString("ip", "192.168.23.250/24");
     static_gateway = prefs.getString("gw", "192.168.23.1");
     static_dns = prefs.getString("dns", "223.5.5.5");
-}
+    staticFallbackLogged = false;
 
-bool WebManager::parseCidr(String cidr, IPAddress& ip, IPAddress& mask) {
-    int slashIndex = cidr.indexOf('/');
-    if (slashIndex == -1) return false;
-    
-    String ipStr = cidr.substring(0, slashIndex);
-    String subnetStr = cidr.substring(slashIndex + 1);
-    
-    if (!ip.fromString(ipStr)) return false;
-    
-    int subnetBits = subnetStr.toInt();
-    if (subnetBits < 0 || subnetBits > 32) return false;
-    
-    byte m[4];
-    for (int i = 0; i < 4; i++) {
-        if (subnetBits >= 8) {
-            m[i] = 255;
-            subnetBits -= 8;
-        } else if (subnetBits > 0) {
-            m[i] = (byte)(255 << (8 - subnetBits));
-            subnetBits = 0;
-        } else {
-            m[i] = 0;
-        }
+    wifiConfigured = !wifi_ssid.isEmpty() && wifi_ssid != "DEFAULT_SSID";
+    if (WIFI_FORCE_AP_ONLY) {
+        wifiConfigured = false;
     }
-    mask = IPAddress(m[0], m[1], m[2], m[3]);
-    return true;
 }
 
-void WebManager::setupWifi() {
-    if (!use_dhcp) {
-        IPAddress ip, mask, gw, dns;
-        if (parseCidr(static_ip, ip, mask)) {
-            gw.fromString(static_gateway);
-            dns.fromString(static_dns);
-            if (!WiFi.config(ip, gw, mask, dns)) {
-                Serial.println("[WIFI] STA Failed to configure (Bad params?)");
-            }
-        } else {
-            Serial.println("[WIFI] Failed to parse Static IP: " + static_ip);
-        }
+void WebManager::startAccessPoint(const String &reason) {
+    if (apMode) return;
+
+    apMode = true;
+    isConnecting = false;
+    lastWifiCheck = millis();
+
+    server.end();
+    LogBus::push("AP start: " + reason);
+
+    WiFi.softAPdisconnect(true);
+    WiFi.disconnect(true, true);
+    WiFiClass::mode(WIFI_OFF);
+    delay(200);
+
+    WiFiClass::mode(WIFI_AP);
+    WiFi.setSleep(false);
+    WiFi.setTxPower(WIFI_POWER_11dBm);
+    delay(100);
+
+    const IPAddress localIP(192, 168, 4, 1);
+    const IPAddress gateway(192, 168, 4, 1);
+    const IPAddress subnet(255, 255, 255, 0);
+    WiFi.softAPConfig(localIP, gateway, subnet);
+
+    const char *ssid = WIFI_AP_SSID;
+    const char *pass = WIFI_AP_PASS;
+    if (pass && strlen(pass) > 0 && strlen(pass) < 8) {
+        LogBus::push("AP password too short, using open AP");
+        pass = nullptr;
+    }
+
+    const bool started = WiFi.softAP(ssid, pass, 6, 0, 4);
+    if (!started) {
+        apMode = false;
+        LogBus::push("AP start failed");
+        return;
+    }
+
+    esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT40);
+    delay(300);
+    LogBus::push("AP up: " + String(ssid));
+    LogBus::push("AP IP: " + WiFi.softAPIP().toString());
+    LogBus::push("WiFi mode: " + String(WiFiClass::getMode()));
+    server.begin();
+}
+
+void WebManager::setupWifi(bool keepAp) {
+    if (!wifiConfigured) {
+        startAccessPoint("No configuration found");
+        return;
+    }
+
+    if (keepAp) {
+        WiFiClass::mode(WIFI_AP_STA);
     } else {
-        Serial.println("[WIFI] Using DHCP");
+        WiFiClass::mode(WIFI_STA);
+    }
+    WiFi.disconnect(true);
+    delay(200);
+    WiFi.setSleep(false);
+
+    if (!use_dhcp) {
+        IPAddress ip;
+        IPAddress mask;
+        IPAddress gw;
+        IPAddress dns;
+        if (parseCidr(static_ip, ip, mask) && gw.fromString(static_gateway) && dns.fromString(static_dns)) {
+            WiFi.config(ip, gw, mask, dns);
+        } else {
+            if (!staticFallbackLogged) {
+                LogBus::push("Static IP invalid, fallback DHCP");
+                staticFallbackLogged = true;
+            }
+            use_dhcp = true;
+        }
     }
 
-    if (wifi_ssid.length() > 0) {
-        WiFi.begin(wifi_ssid.c_str(), wifi_pass.c_str());
-        Serial.print("[WIFI] Connecting to " + wifi_ssid);
-        isConnecting = true;
-        lastWifiCheck = millis();
+    WiFi.setTxPower(WIFI_POWER_11dBm);
+    esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+    WiFi.begin(wifi_ssid.c_str(), wifi_pass.c_str());
+    isConnecting = true;
+    if (!keepAp) {
+        apMode = false;
     }
+    lastWifiCheck = millis();
+    LogBus::push("Connecting: " + wifi_ssid);
 }
 
 void WebManager::update() {
-    unsigned long now = millis();
+    const uint32_t now = millis();
+    const wl_status_t s = WiFiClass::status();
+
+    if (WIFI_FORCE_AP_ONLY) return;
+
     if (isConnecting) {
-        if (WiFi.status() == WL_CONNECTED) {
-            Serial.println("\n[WIFI] Connected: " + WiFi.localIP().toString());
+        if (s == WL_CONNECTED) {
             isConnecting = false;
-        } else if (now - lastWifiCheck > 10000) {
-            Serial.println("\n[WIFI] Connect Timeout");
-            isConnecting = false;
-        }
-    } else {
-        if (WiFi.status() != WL_CONNECTED && (now - lastWifiCheck > 30000)) {
-            Serial.println("\n[WIFI] Reconnecting...");
-            WiFi.disconnect();
-            WiFi.begin(wifi_ssid.c_str(), wifi_pass.c_str());
-            isConnecting = true;
             lastWifiCheck = now;
+            LogBus::push("WiFi Connected: " + WiFi.localIP().toString());
+            server.begin();
+        } else if (s == WL_CONNECT_FAILED || s == WL_NO_SSID_AVAIL || now - lastWifiCheck > 20000) {
+            if (apMode) {
+                isConnecting = false;
+                lastRetryAttempt = now;
+            } else {
+                startAccessPoint("STA connect failed");
+            }
         }
+        return;
+    }
+
+    if (s != WL_CONNECTED && now - lastWifiCheck > 30000) {
+        lastWifiCheck = now;
+        setupWifi(apMode);
     }
 }
 
 void WebManager::setupRoutes() {
-    server.on("/", HTTP_GET, [this](AsyncWebServerRequest *request) {
-        ledManager.triggerActivity(); // Trigger LED on web access
-        request->send(200, "text/html", index_html);
-    });
+    server.on("/", HTTP_GET, [](AsyncWebServerRequest *request) { request->send(200, "text/html", index_html); });
 
     server.on("/v1/payload", HTTP_GET, [this](AsyncWebServerRequest *request) {
-        // Use sensorManager to get data
-        SensorData data = sensorManager.getData();
+        SensorData d = sensorManager.getData();
         JsonDocument doc;
-        doc["t"] = round(data.temperature * 10) / 10.0;
-        doc["h"] = round(data.humidity * 10) / 10.0;
-        doc["p"] = round(data.pressure * 10) / 10.0;
-        
-        String response;
-        serializeJson(doc, response);
-        request->send(200, "application/json", response);
-        ledManager.triggerActivity();
+        doc["t"] = round(d.temperature * 10) / 10.0f;
+        doc["h"] = round(d.humidity * 10) / 10.0f;
+        doc["p"] = round(d.pressure * 10) / 10.0f;
+        doc["netMode"] = getNetworkMode();
+        doc["ip"] = getNetworkIp();
+        doc["mac"] = WiFi.macAddress();
+        doc["light"] = lightState ? "ON" : "OFF";
+        String out;
+        serializeJson(doc, out);
+        request->send(200, "application/json", out);
+    });
+
+    server.on("/v1/rf-send", HTTP_GET, [this](AsyncWebServerRequest *request) {
+        sendRF(0xC44403);
+        toggleLightState();
+        JsonDocument doc;
+        doc["status"] = "ok";
+        doc["msg"] = "RF Sent";
+        doc["light"] = lightState;
+        String out;
+        serializeJson(doc, out);
+        request->send(200, "application/json", out);
+    });
+
+    server.on("/v1/light-sync", HTTP_GET, [this](AsyncWebServerRequest *request) {
+        toggleLightState();
+        request->send(200, "application/json", "{\"status\":\"ok\",\"msg\":\"Light Synced\"}");
     });
 
     server.on("/v1/wifi-config", HTTP_GET, [this](AsyncWebServerRequest *request) {
         JsonDocument doc;
         doc["ssid"] = wifi_ssid;
-        String maskedPass = "";
-        for(int i=0; i<wifi_pass.length(); i++) maskedPass += "*";
-        doc["pass"] = maskedPass;
+        String masked;
+        for (unsigned int i = 0; i < wifi_pass.length(); ++i) masked += "*";
+        doc["pass"] = masked;
         doc["dhcp"] = use_dhcp;
         doc["ip"] = static_ip;
         doc["gateway"] = static_gateway;
         doc["dns"] = static_dns;
-        
-        String response;
-        serializeJson(doc, response);
-        request->send(200, "application/json", response);
-        ledManager.triggerActivity();
+        String out;
+        serializeJson(doc, out);
+        request->send(200, "application/json", out);
     });
 
     server.on("/v1/wifi", HTTP_GET, [this](AsyncWebServerRequest *request) {
-        bool shouldReboot = false;
+        bool changed = false;
         if (request->hasParam("ssid")) {
-            String ssid = request->getParam("ssid")->value();
-            if (ssid.length() > 0) {
-                prefs.putString("ssid", ssid);
-                shouldReboot = true;
-            }
+            prefs.putString("ssid", request->getParam("ssid")->value());
+            changed = true;
         }
         if (request->hasParam("pass")) {
-            String pass = request->getParam("pass")->value();
-            if (pass.length() > 0 && !pass.startsWith("*")) {
-                prefs.putString("pass", pass);
-                shouldReboot = true;
+            String p = request->getParam("pass")->value();
+            if (!p.isEmpty() && !p.startsWith("*")) {
+                prefs.putString("pass", p);
+                changed = true;
             }
         }
         if (request->hasParam("dhcp")) {
-            bool dhcp = (request->getParam("dhcp")->value() == "1");
-            prefs.putBool("dhcp", dhcp);
-            shouldReboot = true;
+            prefs.putBool("dhcp", request->getParam("dhcp")->value() == "1");
+            changed = true;
         }
         if (request->hasParam("ip")) {
             prefs.putString("ip", request->getParam("ip")->value());
-            shouldReboot = true;
+            changed = true;
         }
         if (request->hasParam("gateway")) {
             prefs.putString("gw", request->getParam("gateway")->value());
-            shouldReboot = true;
+            changed = true;
         }
         if (request->hasParam("dns")) {
             prefs.putString("dns", request->getParam("dns")->value());
-            shouldReboot = true;
+            changed = true;
         }
-
-        if (shouldReboot) {
-            request->send(200, "text/plain", "WiFi Updated. Rebooting...");
-            delay(1000);
+        if (changed) {
+            request->send(200, "application/json", "{\"status\":\"ok\",\"msg\":\"Saved, rebooting...\"}");
+            delay(500);
             ESP.restart();
         } else {
-            request->send(400, "text/plain", "No changes detected");
+            request->send(200, "application/json", "{\"status\":\"error\",\"msg\":\"No changes detected\"}");
         }
-        ledManager.triggerActivity();
     });
+}
+
+void WebManager::sendRF(unsigned long code) {
+    if (!rfEnabled) return;
+    rfSwitch.send(code, 24);
+    LogBus::push("RF TX: 0x" + String(code, HEX));
+}
+
+void WebManager::toggleLightState() {
+    lightState = !lightState;
+    prefs.putBool("light", lightState);
+    LogBus::push(lightState ? "Light ON" : "Light OFF");
+}
+
+bool WebManager::parseCidr(const String &cidr, IPAddress &ip, IPAddress &mask) {
+    const int slash = cidr.indexOf('/');
+    if (slash < 0 || !ip.fromString(cidr.substring(0, slash))) return false;
+    int bits = cidr.substring(slash + 1).toInt();
+    if (bits < 0 || bits > 32) return false;
+    uint8_t m[4];
+    for (unsigned char &i: m) {
+        if (bits >= 8) {
+            i = 255;
+            bits -= 8;
+        } else if (bits > 0) {
+            i = (uint8_t) (255 << (8 - bits));
+            bits = 0;
+        } else { i = 0; }
+    }
+    mask = IPAddress(m[0], m[1], m[2], m[3]);
+    return true;
+}
+
+SensorData WebManager::getSensorData() const { return sensorManager.getData(); }
+
+String WebManager::getNetworkMode() const {
+    if (apMode && WiFiClass::status() == WL_CONNECTED) return "AP+STA";
+    return apMode ? "AP" : (WiFiClass::status() == WL_CONNECTED ? "STA" : "JOIN");
+}
+
+String WebManager::getNetworkIp() const {
+    if (WiFiClass::status() == WL_CONNECTED) return WiFi.localIP().toString();
+    return apMode ? "192.168.4.1" : "0.0.0.0";
 }

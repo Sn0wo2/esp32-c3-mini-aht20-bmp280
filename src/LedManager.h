@@ -4,18 +4,19 @@
 
 class LedManager {
 public:
-    void begin();
+    static void begin();
+
     void update();
-    void triggerActivity(); // Call this when WiFi activity is detected if manual trigger is needed
+
+    void triggerActivity();
 
 private:
     unsigned long lastBlinkTime = 0;
     bool ledState = false;
-    unsigned long turnOffTime = 0; // For one-shot blinks
-    
-    // For traffic monitoring
+    unsigned long turnOffTime = 0;
+
     uint32_t lastRxPackets = 0;
     uint32_t lastTxPackets = 0;
-    
-    void updateTrafficMonitor();
+
+    static void updateTrafficMonitor();
 };
