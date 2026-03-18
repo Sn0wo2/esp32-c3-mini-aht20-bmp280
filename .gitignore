@@ -39,3 +39,13 @@
 
 # debug information files
 *.dwo
+
+# IDE
+.idea/
+.vscode/
+
+# esp32-c3-mini-aht20-bmp280
+*.ini
+!*.example.ini
+.venv/
+.pio/
