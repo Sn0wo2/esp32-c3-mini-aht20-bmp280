@@ -1,23 +1,29 @@
 #pragma once
-#include <Arduino.h>
+#include "ConfigBuilder.h"
+#include "LogConfig.h"
 
-// WiFi Configuration
-#define WIFI_SSID "Ciallo"
-#define WIFI_PASS "0D000721!"
+#define LED_ACTIVE Config::LED_ACTIVE
+#define LED_INACTIVE Config::LED_INACTIVE
+#define LED_PIN Config::LED_PIN
 
-// Static IP Configuration
-// Note: IPAddress objects are defined in main.cpp using these values if needed,
-// or we can just use the values directly there.
-// Keeping them here for reference or future expansion if we want to parse them.
+#define I2C_SDA_PIN Config::I2C_SDA_PIN
+#define I2C_SCL_PIN Config::I2C_SCL_PIN
+#define I2C_FREQ Config::I2C_FREQ
 
-// Hardware Pin Definitions
-#define I2C_SDA_PIN 4
-#define I2C_SCL_PIN 5
-#define LED_PIN 8
+#define RF_TRANSMITTER_PIN Config::RF_TRANSMITTER_PIN
 
-// LED Logic Levels (C3 SuperMini: LOW = On)
-#define LED_ACTIVE LOW
-#define LED_INACTIVE HIGH
+#define OLED_SDA_PIN Config::OLED_SDA_PIN
+#define OLED_SCL_PIN Config::OLED_SCL_PIN
 
-// System Settings
-#define SERIAL_BAUD 115200
+#define OLED_SCREEN_WIDTH Config::OLED_SCREEN_WIDTH
+#define OLED_SCREEN_HEIGHT Config::OLED_SCREEN_HEIGHT
+#define OLED_I2C_FREQ Config::OLED_I2C_FREQ
+#define OLED_I2C_ADDRESS Config::OLED_I2C_ADDRESS
+#define WIFI_SSID Config::WIFI_SSID
+#define WIFI_PASS Config::WIFI_PASS
+
+
+#define WIFI_FORCE_AP_ONLY Config::WIFI_FORCE_AP_ONLY
+#define WIFI_AP_SSID Config::WIFI_AP_SSID
+#define WIFI_AP_PASS Config::WIFI_AP_PASS
+#define SERIAL_BAUD Config::SERIAL_BAUD
